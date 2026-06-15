@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Media Vault Downloader</title>
+    <style>
+        :root {
+            --bg-dark: #09090b;
+            --accent-purple: #a855f7;
+            --card-dark: #18181b;
+            --text-main: #f4f4f5;
+        }
+
+        body {
+            margin: 0;
+            font-family: system-ui, -apple-system, sans-serif;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            display: flex;
+            justify-content: center;
+            padding: 40px 20px;
+        }
+
+        .app-window {
+            width: 100%;
+            max-width: 520px;
+            display: flex;
+            flex-direction: column;
+            gap: 24px;
+        }
+
+        .header { text-align: center; }
+        .header h1 { margin: 0 0 8px 0; font-size: 2.2rem; }
+        .header p { margin: 0; color: #a1a1aa; }
+
+        .streak-counter {
+            background: linear-gradient(135deg, #f59e0b, #ef4444);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-weight: bold;
+            align-self: center;
+            font-size: 0.9rem;
+        }
+
+        .input-group {
+            display: flex;
+            background: var(--card-dark);
+            border: 1px solid #27272a;
+            border-radius: 12px;
+            padding: 6px;
+        }
+
+        input {
+            flex: 1;
+            background: transparent;
+            border: none;
+            color: white;
+            padding: 12px;
+            font-size: 1rem;
+            outline: none;
+        }
+
+        button {
+            background: var(--accent-purple);
+            color: white;
+            border: none;
+            padding: 0 24px;
+            border-radius: 8px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: opacity 0.2s;
+        }
+
+        button:hover { opacity: 0.9; }
+
+        /* SKULL LOADING SCREENS */
+        .skull-loader {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            margin: 20px 0;
+        }
+
+        .skull-graphic {
+            width: 50px;
+            height: 55px;
+            background: white;
+            border-radius: 25px 25px 18px 18px;
+            position: relative;
+            animation: bounce 1.2s ease-in-out infinite alternate;
+        }
+
+        .skull-graphic::before, .skull-graphic::after {
+            content: '';
+            position: absolute;
+            background: var(--bg-dark);
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            top: 20px;
+        }
+
+        .skull-graphic::before { left: 10px; }
+        .skull-graphic::after { right: 10px; }
+
+        .skull-jaw {
+            position: absolute;
+            bottom: -8px;
+            left: 12px;
+            width: 26px;
+            height: 12px;
+            background: white;
+            border-radius: 0 0 6px 6px;
+        }
+
+        @keyframes bounce {
+            0% { transform: translateY(0); }
+            100% { transform: translateY(-12px); }
+        }
+
+        .vault-card {
+            background: var(--card-dark);
+            border: 1px solid #27272a;
+            border-radius: 16px;
+            padding: 20px;
+        }
+
+        .vault-card h3 { margin: 0 0 16px 0; font-size: 1.1rem; }
+        
+        .history-list { list-style: none; padding: 0; margin: 0; }
+        
+        .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 12px 0;
+            border-bottom: 1px solid #27272a;
+        }
+
+        .history-item:last-child { border: none; }
+        .history-item a { color: var(--accent-purple); text-decoration: none; font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+
+    <div class="app-window">
+        <div class="streak-counter" id="streakBadge">🔥 1 Day Streak</div>
+        
+        <div class="header">
+            <h1>Media Vault</h1>
+            <p>Download video links via high speed pipeline scraping tunnels</p>
+        </div>
+
+        <div class="input-group">
+            <input type="text" id="targetUrl" placeholder="Paste social media video link...">
+            <button onclick="handleDownload()">Fetch</button>
+        </div>
+
+        <div class="skull-loader" id="loadingState">
+            <div class="skull-graphic"><div class="skull-jaw"></div></div>
+            <p style="color: #a1a1aa; font-size: 0.9rem; margin-top: 16px;">Resolving dynamic media files...</p>
+        </div>
+
+        <div class="vault-card">
+            <h3>Recent Downloads Ledger</h3>
+            <ul class="history-list" id="ledgerContainer"></ul>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener("DOMContentLoaded", () => {
+            initStreak();
+            renderLedger();
+        });
+
+        function initStreak() {
+            const today = new Date().toDateString();
+            const lastSavedDate = localStorage.getItem("lastSavedDate");
+            let count = parseInt(localStorage.getItem("userStreakCount")) || 1;
+
+            if (lastSavedDate && lastSavedDate !== today) {
+                const yesterday = new Date(Date.now() - 86400000).toDateString();
+                count = (lastSavedDate === yesterday) ? count + 1 : 1;
+            }
+
+            localStorage.setItem("lastSavedDate", today);
+            localStorage.setItem("userStreakCount", count);
+            document.getElementById("streakBadge").innerText = `🔥 ${count} Day Streak`;
+        }
+
+        async function handleDownload() {
+            const targetUrl = document.getElementById("targetUrl").value.trim();
+            if (!targetUrl) return;
+
+            const loader = document.getElementById("loadingState");
+            loader.style.display = "flex";
+
+            try {
+                // IMPORTANT: Change this URL to your live Render backend link once deployed!
+                const backendServerUrl = 'http://localhost:3000/api/download';
+
+                const response = await fetch(backendServerUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ videoUrl: targetUrl })
+                });
+
+                const data = await response.json();
+                loader.style.display = "none";
+
+                const downloadableFile = data.url || (data.formats && data.formats[0]?.url) || "#";
+                
+                if (downloadableFile !== "#") {
+                    updateLedger("Asset File Run", downloadableFile);
+                    window.open(downloadableFile, '_blank');
+                } else {
+                    alert("Could not pull clean content streams from link.");
+                }
+
+            } catch (err) {
+                console.error(err);
+                loader.style.display = "none";
+                alert("Failed connecting to your backend environment.");
+            }
+        }
+
+        function updateLedger(title, assetLink) {
+            let items = JSON.parse(localStorage.getItem("downloadLedger")) || [];
+            items.unshift({ title, assetLink, stamp: new Date().toLocaleDateString() });
+            if (items.length > 4) items.pop();
+            localStorage.setItem("downloadLedger", JSON.stringify(items));
+            renderLedger();
+        }
+
+        function renderLedger() {
+            const container = document.getElementById("ledgerContainer");
+            let items = JSON.parse(localStorage.getItem("downloadLedger")) || [];
+
+            if (items.length === 0) {
+                container.innerHTML = `<li style="color: #71717a; font-size: 0.9rem;">No active tracks on file.</li>`;
+                return;
+            }
+
+            container.innerHTML = items.map(i => `
+                <li class="history-item">
+                    <div>
+                        <div style="font-weight: 500;">${i.title}</div>
+                        <div style="font-size: 0.8rem; color: #71717a;">${i.stamp}</div>
+                    </div>
+                    <a href="${i.assetLink}" target="_blank" rel="noopener">Download File</a>
+                </li>
+            `).join('');
+        }
+    </script>
+</body>
+</html>
